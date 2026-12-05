@@ -273,6 +273,7 @@ fn functions_running() -> Vec<CopyFacts> {
 		version: "0.2.1".into(),
 		state: metis::CopyState::Running,
 		load: None,
+		load_percent: None,
 		running_since_ms: None,
 	}]
 }

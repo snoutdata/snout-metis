@@ -194,6 +194,7 @@ fn copy(rng: &mut Rng, s: &ServiceSpec) -> CopyFacts {
 		_ => CopyState::Running,
 	};
 	CopyFacts {
+		load_percent: None,
 		environment: s.environment.clone(),
 		service: s.name.clone(),
 		version,
@@ -222,6 +223,7 @@ fn facts(rng: &mut Rng, spec: &Spec) -> Facts {
 		}
 		if rng.chance(5) {
 			copies.push(CopyFacts {
+				load_percent: None,
 				environment: "p0000000000z9".into(),
 				service: "auth".into(),
 				version: "v1".into(),
@@ -326,6 +328,7 @@ fn carry_out(rng: &mut Rng, spec: &Spec, facts: &Facts, outcome: &crate::decide:
 					_ => CopyState::Running,
 				};
 				h.copies.push(CopyFacts {
+					load_percent: None,
 					environment: a.environment.clone(),
 					service: a.service.clone(),
 					version: a.version.clone(),
@@ -755,6 +758,7 @@ fn the_drills_rebalance_with_and_without_its_empty_host_heard() {
 	.unwrap();
 	spec.check().unwrap();
 	let copy = |e: &str| CopyFacts {
+		load_percent: None,
 		environment: e.into(),
 		service: "x".into(),
 		version: "1.0".into(),

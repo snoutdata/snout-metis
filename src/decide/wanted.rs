@@ -147,8 +147,15 @@ pub(super) fn wanted_copies(service: &ServiceSpec, world: &World, notes: &mut Ve
 	}) else {
 		return within(n);
 	};
+	// What the copies said of themselves beyond CPU and memory (`load_percent`, a door's sessions and
+	// bytes), summed: n copies carry it at sum / n, one fewer at sum / (n - 1).
+	let said: u64 = running
+		.iter()
+		.map(|c| u64::from(c.load_percent.unwrap_or(0)))
+		.sum();
+	let busier = |copies: u32| busy_percent(used, service.per_copy, copies).max(said / u64::from(copies.max(1)));
 	let id = service.id();
-	let now = busy_percent(used, service.per_copy, n);
+	let now = busier(n);
 	if now > u64::from(scale.up_percent) && n < scale.max_copies {
 		notes.push(Note::ScaleUp {
 			id,
@@ -160,7 +167,7 @@ pub(super) fn wanted_copies(service: &ServiceSpec, world: &World, notes: &mut Ve
 		return n + 1;
 	}
 	if n > service.copies {
-		let fewer = busy_percent(used, service.per_copy, n - 1);
+		let fewer = busier(n - 1);
 		if fewer < u64::from(scale.down_percent) {
 			notes.push(Note::ScaleDown {
 				id,

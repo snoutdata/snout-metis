@@ -74,6 +74,7 @@ pub(crate) fn spec(hosts: Vec<HostSpec>, services: Vec<ServiceSpec>) -> Spec {
 /// A copy running steady (past [`STEADY_MS`]), using `load_mb` when given.
 pub(crate) fn steady(environment: &str, name: &str, version: &str, load_mb: Option<u32>) -> CopyFacts {
 	CopyFacts {
+		load_percent: None,
 		environment: environment.into(),
 		service: name.into(),
 		version: version.into(),

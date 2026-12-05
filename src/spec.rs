@@ -429,6 +429,22 @@ pub struct VersionShare {
 impl Spec {
 	/// Refuses a spec that cannot mean one thing, before anything is decided from it.
 	pub fn check(&self) -> Result<(), String> {
+		self.check_with(true)
+	}
+
+	/// A spec the leader reads from `spec_from` (the control plane renders it from the fleet's state
+	/// every few seconds): checked as [`Spec::check`], except a service's placement against the hosts'
+	/// state (a listed host gone or serving nothing, a region with none serving, no room). The gate
+	/// decides that host by host (`decide/gate.rs`), and a service left with nowhere to go is a
+	/// shortfall in the decision and its alert, never a refusal: a refusal keeps the WHOLE fleet on the
+	/// last spec (2026-11-28, 13:35-16:40 and 17:37 UTC: Bamboo's two servers drained, their Lepis's list
+	/// named only them, every spec was refused and no new host anywhere was heard).
+	pub fn check_read(&self) -> Result<(), String> {
+		self.check_with(false)
+	}
+
+	/// `placement_against_hosts`: whether a service's placement must fit the hosts as they are now.
+	fn check_with(&self, placement_against_hosts: bool) -> Result<(), String> {
 		let mut hosts = BTreeSet::new();
 		for host in &self.hosts {
 			if !hosts.insert(host.name.as_str()) {
@@ -506,7 +522,9 @@ impl Spec {
 			}
 			check_policy(service)?;
 			check_qos(service)?;
-			self.check_placement(service)?;
+			if placement_against_hosts {
+				self.check_placement(service)?;
+			}
 			if let Some(run) = &service.run {
 				self.check_run(service, run)?;
 			}
@@ -861,6 +879,12 @@ pub struct CopyFacts {
 	/// one says (`decide.rs`, `wanted_copies`).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub load: Option<Resources>,
+	/// How busy it is by what CPU and memory do not show, as a percent of what one copy may carry,
+	/// from an agent that measures more (a database door's sessions and bytes against its own add-a-door
+	/// points). Scaling on load takes the busier of this and `load` against `per_copy`; the rule is the
+	/// same. None from every other copy, and from an agent before it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub load_percent: Option<u32>,
 	/// Since when it has run and answered its health, as its agent saw it (Unix ms). None from an
 	/// agent that does not say, or a copy not running: such a copy never counts as steady.
 	#[serde(default, skip_serializing_if = "Option::is_none")]

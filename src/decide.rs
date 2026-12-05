@@ -335,6 +335,7 @@ mod tests {
 
 	fn copy(service: &str, version: &str, state: CopyState) -> CopyFacts {
 		CopyFacts {
+			load_percent: None,
 			environment: "control-plane".into(),
 			service: service.into(),
 			version: version.into(),
@@ -696,6 +697,135 @@ mod tests {
 		let outcome = decide(&spec, &none);
 		assert_eq!(total(&outcome), 2);
 		assert!(outcome.notes.is_empty(), "{:?}", outcome.notes);
+	}
+
+	#[test]
+	fn a_copys_own_percent_scales_it_as_cpu_and_memory_do() {
+		// A database door: idle CPU and memory, its sessions at
+		// 90% of what one copy carries. The busier reading wins: one more.
+		let spec = control_plane(vec![scaled()]);
+		let said = |percent: u32| CopyFacts {
+			load_percent: Some(percent),
+			..loaded(5, 20)
+		};
+		let busy = all_hosts_alive(&[("home-1", vec![said(90)]), ("home-2", vec![said(90)])]);
+		let outcome = decide(&spec, &busy);
+		assert_eq!(total(&outcome), 3, "{:?}", outcome.notes);
+		assert!(
+			outcome.notes.iter().any(|n| n.contains("90%")),
+			"{:?}",
+			outcome.notes
+		);
+
+		// Three at 20% each would be 30% on two: under 40, one goes. At 30% each, 45% on two: kept.
+		let three = |percent: u32| {
+			all_hosts_alive(&[
+				("home-1", vec![said(percent)]),
+				("home-2", vec![said(percent)]),
+				("remote-1", vec![said(percent)]),
+			])
+		};
+		assert_eq!(total(&decide(&spec, &three(20))), 2);
+		assert_eq!(total(&decide(&spec, &three(30))), 3);
+
+		// A percent never stands in for a missing load: a running copy without `load` holds what runs.
+		let unmeasured = CopyFacts {
+			load_percent: Some(95),
+			..copy("rest", "v14", CopyState::Running)
+		};
+		let partial = all_hosts_alive(&[("home-1", vec![said(95)]), ("home-2", vec![unmeasured])]);
+		assert_eq!(total(&decide(&spec, &partial)), 2);
+
+		// Read from an agent's report, and absent from one that does not say.
+		let read: CopyFacts = serde_json::from_str(
+			r#"{"environment":"e","service":"rest","version":"v14","state":"running","load_percent":12}"#,
+		)
+		.expect("parses");
+		assert_eq!(read.load_percent, Some(12));
+		assert!(
+			!serde_json::to_string(&loaded(1, 1))
+				.unwrap()
+				.contains("load_percent")
+		);
+	}
+
+	#[test]
+	fn doors_keep_to_door_hosts_by_the_dedicated_rule_and_nothing_else_lands_there() {
+		// The fleet's doors: door hosts dedicated to
+		// `doors-region-a`, the door service dedicated the same, one door's whole host per copy.
+		let whole = Resources {
+			millicpu: 2000,
+			memory_mb: 3400,
+		};
+		let door_host = |name: &str, domain: &str| HostSpec {
+			dedicated_to: Some("doors-region-a".into()),
+			capacity: whole,
+			..host(name, "region-a", domain)
+		};
+		let mut door = service("db-door", 2, &[("1", 1)]);
+		door.environment = "doors-region-a".into();
+		door.dedicated_to = Some("doors-region-a".into());
+		door.per_copy = whole;
+		door.scale = Some(crate::spec::Scale {
+			max_copies: 4,
+			up_percent: 80,
+			down_percent: 40,
+		});
+		let mut shared = service("auth", 2, &[("0.1.11", 1)]);
+		shared.environment = "p1".into();
+		let mut spec = control_plane(vec![door.clone(), shared]);
+		spec.hosts.push(door_host("door-1", "FAULT-DOMAIN-1"));
+		spec.hosts.push(door_host("door-2", "FAULT-DOMAIN-3"));
+		spec.check().expect("a door spec checks");
+		let alive_all = |copies: &[(&str, Vec<CopyFacts>)]| {
+			let mut facts = all_hosts_alive(copies);
+			for name in ["door-1", "door-2"] {
+				facts.hosts.push(alive(
+					name,
+					copies
+						.iter()
+						.find(|(h, _)| *h == name)
+						.map(|(_, c)| c.clone())
+						.unwrap_or_default(),
+				));
+			}
+			facts
+		};
+		let outcome = decide(&spec, &alive_all(&[]));
+		assert_eq!(on(&outcome, "door-1", "db-door"), 1);
+		assert_eq!(on(&outcome, "door-2", "db-door"), 1);
+		for shared_host in ["home-1", "home-2", "remote-1"] {
+			assert_eq!(on(&outcome, shared_host, "db-door"), 0);
+		}
+		assert_eq!(
+			on(&outcome, "door-1", "auth") + on(&outcome, "door-2", "auth"),
+			0
+		);
+
+		// Busy doors want a third copy, and no door host has room: a shortfall, which grows a door host.
+		let busy = |host: &str| {
+			let mut c = copy("db-door", "1", CopyState::Running);
+			c.environment = "doors-region-a".into();
+			c.load = Some(Resources {
+				millicpu: 100,
+				memory_mb: 200,
+			});
+			c.load_percent = Some(95);
+			(host.to_string(), vec![c])
+		};
+		let copies: Vec<(String, Vec<CopyFacts>)> = vec![busy("door-1"), busy("door-2")];
+		let borrowed: Vec<(&str, Vec<CopyFacts>)> = copies
+			.iter()
+			.map(|(h, c)| (h.as_str(), c.clone()))
+			.collect();
+		let outcome = decide(&spec, &alive_all(&borrowed));
+		let short = outcome
+			.shortfalls
+			.iter()
+			.find(|s| s.service == "doors-region-a/db-door")
+			.expect("the third door is short");
+		assert_eq!((short.wanted, short.placed), (3, 2));
+		assert_eq!(on(&outcome, "home-1", "db-door"), 0);
 	}
 
 	#[test]
@@ -1157,6 +1287,26 @@ mod tests {
 		let outcome = decide(&spec, &facts);
 		assert_eq!(on(&outcome, &host, "rest"), 1);
 		assert!(outcome.table["control-plane/rest"].is_empty());
+	}
+
+	#[test]
+	fn a_spec_read_takes_a_pool_list_whatever_its_hosts_state_and_an_applied_one_still_refuses() {
+		// 2026-11-28: Bamboo's Lepis was placed on its two servers only; both drained (serving nothing,
+		// the drain not begun), then a third was not a host yet. Every spec read was refused and the
+		// whole fleet decided from an old one, so no new host anywhere was heard.
+		let mut spec = control_plane(Vec::new());
+		spec.hosts[0].serves = false;
+		spec.hosts[1].serves = false;
+		let mut lepis = service("lepis", 1, &[("a", 1)]);
+		lepis.placement.hosts = vec!["home-1".into(), "home-2".into(), "home-3".into()];
+		lepis.placement.regions.clear();
+		spec.services = vec![lepis];
+		assert_eq!(spec.check_read(), Ok(()));
+		assert!(spec.check().unwrap_err().contains("placed on"));
+		// What is wrong whatever the hosts' state is still refused on a read.
+		let again = spec.services[0].versions[0].clone();
+		spec.services[0].versions.push(again);
+		assert!(spec.check_read().unwrap_err().contains("twice"));
 	}
 
 	#[test]

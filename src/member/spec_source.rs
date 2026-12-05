@@ -120,7 +120,7 @@ async fn read(client: &reqwest::Client, url: &str, token: &str) -> Result<Spec, 
 		.json()
 		.await
 		.map_err(|e| format!("the spec read is not one: {e}"))?;
-	spec.check()
+	spec.check_read()
 		.map_err(|e| format!("the spec read is refused: {e}"))?;
 	Ok(spec)
 }

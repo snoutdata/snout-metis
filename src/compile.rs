@@ -392,6 +392,7 @@ mod tests {
 					name: "remote-1".into(),
 					last_heartbeat_ms: 9_000,
 					copies: vec![CopyFacts {
+						load_percent: None,
 						environment: "control-plane".into(),
 						service: "functions".into(),
 						version: "0.2.1".into(),

@@ -160,6 +160,7 @@ mod tests {
 					last_heartbeat_ms: at,
 					copies: if running_on.contains(h) {
 						vec![CopyFacts {
+							load_percent: None,
 							environment: "p1".into(),
 							service: "auth".into(),
 							version: "1.0.0".into(),
