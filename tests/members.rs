@@ -2002,3 +2002,78 @@ async fn a_rollback_is_carried_from_one_decision_to_the_next() {
 		server.abort();
 	}
 }
+
+/// A new leader catches the other member up even when the log is long and its entries large
+/// (live, 2026-11-17 and 2026-12-11: after a leader change the first catch-up request carried 300
+/// entries, ~1.3 MB, more than one heartbeat could carry across regions; openraft sent the same
+/// request again and again, the member behind never heard a leader and the leader never heard its
+/// higher term).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_leader_catches_up_a_member_over_a_long_log_of_large_entries() {
+	let c = cluster(None).await;
+	let init = c
+		.http
+		.post(format!("{}/init", c.members[0].2))
+		.bearer_auth(OPERATOR)
+		.send()
+		.await
+		.expect("init");
+	assert!(init.status().is_success());
+	let leader = c.leader().await;
+
+	// ~10 KB a spec, as a live decision is ~8 KB; each spec different, so each is an entry.
+	let base = spec();
+	for n in 0..640 {
+		let mut big = base.clone();
+		for i in 0..40 {
+			let mut host = base.hosts[0].clone();
+			host.name = format!("padding-host-{n}-{i}-{}", "x".repeat(120));
+			host.serves = false;
+			big.hosts.push(host);
+		}
+		let applied = c
+			.http
+			.post(format!("{}/spec", c.members[leader].2))
+			.bearer_auth(OPERATOR)
+			.json(&big)
+			.send()
+			.await
+			.expect("spec");
+		assert!(applied.status().is_success(), "spec {n}");
+	}
+
+	c.members[leader].0.stop().await;
+	c.members[leader].1.abort();
+	let new_leader = c.leader().await;
+	assert_ne!(new_leader, leader);
+	let other = (0..3)
+		.find(|i| *i != leader && *i != new_leader)
+		.expect("third");
+	let other_id = other as u64 + 1;
+
+	let mut caught_up = false;
+	for _ in 0..100 {
+		let metrics = c.members[new_leader].0.raft.metrics().borrow().clone();
+		let last = metrics.last_log_index;
+		let matched = metrics
+			.replication
+			.as_ref()
+			.and_then(|r| r.get(&other_id).cloned().flatten())
+			.map(|l| l.index);
+		if last.is_some() && matched == last {
+			caught_up = true;
+			break;
+		}
+		tokio::time::sleep(Duration::from_millis(100)).await;
+	}
+	let metrics = c.members[new_leader].0.raft.metrics().borrow().clone();
+	assert!(
+		caught_up,
+		"member {other_id} never caught up: leader at {:?}, replication {:?}",
+		metrics.last_log_index, metrics.replication
+	);
+	for (member, server, _) in &c.members {
+		member.stop().await;
+		server.abort();
+	}
+}

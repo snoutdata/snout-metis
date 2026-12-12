@@ -12,7 +12,7 @@ use crate::database::{DatabaseReport, ProjectReport};
 use crate::decide::Assignment;
 use crate::spec::{CopyFacts, Spec};
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -22,6 +22,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Mutex;
+
+/// The most one raft request between members may carry (the member is capped at 128 MB).
+const RAFT_BODY_MAX: usize = 16 * 1024 * 1024;
 
 /// The last report from each host: when this member received it, and the copies it listed.
 pub type Reports = HashMap<String, (u64, Vec<CopyFacts>)>;
@@ -85,6 +88,17 @@ pub async fn start(
 		heartbeat_interval: config.heartbeat_ms,
 		election_timeout_min: config.election_min_ms,
 		election_timeout_max: config.election_max_ms,
+		// openraft gives every append one heartbeat (500 ms live) to cross and be written, and
+		// sends a timed-out append again unchanged. Its default of 300 entries a request made the
+		// first catch-up after a leader change ~1.3 MB (a decision is ~8 KB, the placement whole):
+		// more than 500 ms from Toronto to Oregon (69 ms apart, the member capped at 15% CPU), so
+		// the member behind never heard a leader and the leader never heard its higher term (live
+		// 2026-11-17 and 2026-12-11). Four entries are ~35 KB, two round trips.
+		max_payload_entries: 4,
+		// The same for a snapshot, once the log passes 5000 entries: openraft's 3 MiB pieces and
+		// 200 ms for each would never cross either.
+		snapshot_max_chunk_size: 256 * 1024,
+		install_snapshot_timeout: 4000,
 		..Default::default()
 	}
 	.validate()
@@ -132,9 +146,16 @@ pub async fn start(
 	tokio::spawn(super::spec_source::run(member.clone()));
 	tokio::spawn(super::push::run(member.clone()));
 	let app = axum::Router::new()
-		.route("/raft/append", post(raft_append))
+		// A large entry (the placement grows with the fleet) is taken whole, past axum's 2 MB.
+		.route(
+			"/raft/append",
+			post(raft_append).layer(DefaultBodyLimit::max(RAFT_BODY_MAX)),
+		)
 		.route("/raft/vote", post(raft_vote))
-		.route("/raft/snapshot", post(raft_snapshot))
+		.route(
+			"/raft/snapshot",
+			post(raft_snapshot).layer(DefaultBodyLimit::max(RAFT_BODY_MAX)),
+		)
 		.route("/init", post(init))
 		.route("/membership", get(membership).post(change_membership))
 		.route("/spec", post(set_spec))

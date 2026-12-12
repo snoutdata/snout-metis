@@ -2,7 +2,8 @@
 
 use super::types::{Node, NodeId, TypeConfig};
 use openraft::error::{
-	InstallSnapshotError, NetworkError, RPCError, RaftError, RemoteError, Unreachable,
+	InstallSnapshotError, NetworkError, PayloadTooLarge, RPCError, RaftError, RemoteError,
+	Unreachable,
 };
 use openraft::network::{RPCOption, RaftNetwork, RaftNetworkFactory};
 use openraft::raft::{
@@ -61,6 +62,13 @@ impl Peer {
 			.send()
 			.await
 			.map_err(|e| RPCError::Unreachable(Unreachable::new(&e)))?;
+		// Too large for the member: openraft sends fewer entries, where any other error has it
+		// send the same request again.
+		if path == "/raft/append" && response.status() == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
+			return Err(RPCError::PayloadTooLarge(
+				PayloadTooLarge::new_entries_hint(1),
+			));
+		}
 		if !response.status().is_success() {
 			let status =
 				std::io::Error::other(format!("{} answered {}", self.address, response.status()));
