@@ -103,9 +103,11 @@ pub async fn start(
 	}
 	.validate()
 	.map_err(|e| e.to_string())?;
+	let events = Events::default();
 	let network = Network {
 		client: reqwest::Client::new(),
 		token: config.member_token.clone(),
+		health: super::network::Health::new(events.clone()),
 	};
 	let raft = Raft::new(
 		config.id,
@@ -127,7 +129,7 @@ pub async fn start(
 		leader_since: Arc::new(Mutex::new(None)),
 		started_ms: super::decider::now_ms(),
 		stopping: Arc::new(AtomicBool::new(false)),
-		events: Events::default(),
+		events,
 		silent: Arc::new(Mutex::new(HashSet::new())),
 		report_only: Arc::new(Mutex::new(HashSet::new())),
 		decisions,

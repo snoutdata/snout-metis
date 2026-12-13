@@ -12,7 +12,7 @@ pub const KEEP: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Event {
 	pub at_ms: u64,
-	/// `member`, `role`, `decision`, `database`, `host`, `spec` or `placement`.
+	/// `member`, `role`, `peer`, `decision`, `database`, `host`, `spec` or `placement`.
 	pub kind: &'static str,
 	pub text: String,
 }

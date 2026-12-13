@@ -147,6 +147,22 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, Failure> {
 }
 
 fn run_member(config: metis::member::MemberConfig) -> Result<(), Failure> {
+	// openraft reports what goes wrong only through tracing; without a subscriber a member left
+	// behind looked healthy in the journal. Warnings and errors by default, except openraft's
+	// replication logs, which repeat every failed call several times a second while a peer is down:
+	// the member says that itself, once a minute (member/network.rs). METIS_LOG to see more
+	// (`METIS_LOG=openraft=debug`).
+	tracing_subscriber::fmt()
+		.with_env_filter(
+			tracing_subscriber::EnvFilter::try_from_env("METIS_LOG").unwrap_or_else(|_| {
+				tracing_subscriber::EnvFilter::new(
+					"warn,openraft::replication=off,openraft::engine::handler::replication_handler=off",
+				)
+			}),
+		)
+		.with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+		.with_writer(std::io::stderr)
+		.init();
 	let runtime = tokio::runtime::Builder::new_multi_thread()
 		.enable_all()
 		.build()
