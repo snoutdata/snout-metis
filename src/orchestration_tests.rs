@@ -72,7 +72,12 @@ pub(crate) fn spec(hosts: Vec<HostSpec>, services: Vec<ServiceSpec>) -> Spec {
 }
 
 /// A copy running steady (past [`STEADY_MS`]), using `load_mb` when given.
-pub(crate) fn steady(environment: &str, name: &str, version: &str, load_mb: Option<u32>) -> CopyFacts {
+pub(crate) fn steady(
+	environment: &str,
+	name: &str,
+	version: &str,
+	load_mb: Option<u32>,
+) -> CopyFacts {
 	CopyFacts {
 		load_percent: None,
 		environment: environment.into(),
@@ -342,7 +347,12 @@ fn a_higher_priority_takes_free_room_first_and_room_elsewhere_is_used() {
 	first.services[0].environment = "a".into();
 	first.services[1].environment = "z".into();
 	let outcome = decide(&first, &facts(vec![("h1", vec![])]));
-	assert_eq!((on(&outcome, "h1", "z"), on(&outcome, "h1", "a")), (1, 0), "{:?}", outcome.notes);
+	assert_eq!(
+		(on(&outcome, "h1", "z"), on(&outcome, "h1", "a")),
+		(1, 0),
+		"{:?}",
+		outcome.notes
+	);
 
 	// With room on another host, both are placed and nothing moves.
 	let mut roomy = crowded(10);
@@ -375,7 +385,10 @@ fn the_higher_priority_keeps_first_when_a_host_shrinks_and_the_other_is_never_st
 
 	// No other host: it stays where it runs, and the shortfall says so.
 	let outcome = decide(&crowded(10), &facts(vec![("h1", both)]));
-	assert_eq!((on(&outcome, "h1", "high"), on(&outcome, "h1", "low")), (1, 1));
+	assert_eq!(
+		(on(&outcome, "h1", "high"), on(&outcome, "h1", "low")),
+		(1, 1)
+	);
 	assert!(said(&outcome, "low/x: wanted 1 copies of 1.0, placed 0"));
 }
 
@@ -456,7 +469,11 @@ fn the_rebalancer_moves_one_environment_off_the_busiest_host_make_before_break()
 	assert_eq!(on(&third, "h3", "e1"), 1);
 	assert_eq!(third.moves, first.moves, "in flight while h1 still runs it");
 	let again = decide(&s, &done);
-	assert_eq!((on(&again, "h1", "e1"), on(&again, "h3", "e1")), (0, 1), "never back to h1");
+	assert_eq!(
+		(on(&again, "h1", "e1"), on(&again, "h3", "e1")),
+		(0, 1),
+		"never back to h1"
+	);
 
 	// What carrying it prevents: the same facts with the move over keep h1's copy and drop h3's.
 	let mut over = done.clone();

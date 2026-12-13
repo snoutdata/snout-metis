@@ -153,7 +153,9 @@ pub(super) fn wanted_copies(service: &ServiceSpec, world: &World, notes: &mut Ve
 		.iter()
 		.map(|c| u64::from(c.load_percent.unwrap_or(0)))
 		.sum();
-	let busier = |copies: u32| busy_percent(used, service.per_copy, copies).max(said / u64::from(copies.max(1)));
+	let busier = |copies: u32| {
+		busy_percent(used, service.per_copy, copies).max(said / u64::from(copies.max(1)))
+	};
 	let id = service.id();
 	let now = busier(n);
 	if now > u64::from(scale.up_percent) && n < scale.max_copies {

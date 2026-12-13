@@ -27,10 +27,16 @@ fn a_full_shared_host_and_a_customers_own_host_are_told_apart() {
 			gw
 		}],
 	);
-	let out = decide(&s, &facts(vec![("h1", vec![]), ("h2", vec![]), ("h3", vec![])]));
+	let out = decide(
+		&s,
+		&facts(vec![("h1", vec![]), ("h2", vec![]), ("h3", vec![])]),
+	);
 	assert_eq!(out.shortfalls.len(), 1);
 	let short = &out.shortfalls[0];
-	assert_eq!((short.service.as_str(), short.wanted, short.placed), ("cp/gateway", 2, 0));
+	assert_eq!(
+		(short.service.as_str(), short.wanted, short.placed),
+		("cp/gateway", 2, 0)
+	);
 	assert_eq!(short.needs, mb(512));
 	assert_eq!(
 		reasons(&out),
@@ -65,7 +71,10 @@ fn a_dedicated_service_names_the_shared_hosts_it_never_uses() {
 	);
 	assert_eq!(
 		reasons(&out),
-		vec![("h1".into(), Refused::Shared), ("h2".into(), Refused::HoldsItsShare)]
+		vec![
+			("h1".into(), Refused::Shared),
+			("h2".into(), Refused::HoldsItsShare)
+		]
 	);
 }
 
@@ -84,7 +93,10 @@ fn a_silent_host_the_service_could_never_use_is_named_for_that_not_for_its_silen
 	);
 	assert_eq!(
 		reasons(&out),
-		vec![("h1".into(), Refused::Shared), ("h2".into(), Refused::HoldsItsShare)]
+		vec![
+			("h1".into(), Refused::Shared),
+			("h2".into(), Refused::HoldsItsShare)
+		]
 	);
 	assert!(!said(&out, "not reporting"), "{:?}", out.notes);
 }
@@ -98,7 +110,13 @@ fn silent_draining_and_given_up_hosts_say_so() {
 	witness.serves = false;
 	let out = decide(
 		&spec(
-			vec![host("h1", "a", 4096), draining, host("h3", "c", 4096), witness, host("h5", "e", 4096)],
+			vec![
+				host("h1", "a", 4096),
+				draining,
+				host("h3", "c", 4096),
+				witness,
+				host("h5", "e", 4096),
+			],
 			vec![service("p", "api", 3, 256)],
 		),
 		&facts(vec![
@@ -127,7 +145,14 @@ fn silent_draining_and_given_up_hosts_say_so() {
 			("h5".into(), Refused::HoldsItsShare),
 		]
 	);
-	assert!(said(&out, "placed 1: no eligible host has room (1 not reporting: h1; 1 draining: h2; 1 serving nothing: h4; 1 where its agent gave up on it: h3; 1 already holding its copy: h5)"), "{:?}", out.notes);
+	assert!(
+		said(
+			&out,
+			"placed 1: no eligible host has room (1 not reporting: h1; 1 draining: h2; 1 serving nothing: h4; 1 where its agent gave up on it: h3; 1 already holding its copy: h5)"
+		),
+		"{:?}",
+		out.notes
+	);
 }
 
 #[test]
@@ -141,9 +166,22 @@ fn a_host_short_of_cpu_says_cpu() {
 	h1.capacity.millicpu = 600;
 	let mut h2 = host("h2", "b", 4096);
 	h2.capacity.millicpu = 200;
-	let out = decide(&spec(vec![h1, h2], vec![s]), &facts(vec![("h1", vec![]), ("h2", vec![])]));
-	assert!(said(&out, "1 full: h2 200 of 200 millicpu free"), "{:?}", out.notes);
-	assert_eq!(reasons(&out), vec![("h1".into(), Refused::HoldsItsShare), ("h2".into(), Refused::Full)]);
+	let out = decide(
+		&spec(vec![h1, h2], vec![s]),
+		&facts(vec![("h1", vec![]), ("h2", vec![])]),
+	);
+	assert!(
+		said(&out, "1 full: h2 200 of 200 millicpu free"),
+		"{:?}",
+		out.notes
+	);
+	assert_eq!(
+		reasons(&out),
+		vec![
+			("h1".into(), Refused::HoldsItsShare),
+			("h2".into(), Refused::Full)
+		]
+	);
 }
 
 #[test]
@@ -152,27 +190,52 @@ fn five_hosts_are_named_then_a_count() {
 	let reported: Vec<_> = (1..=8).map(|i| (format!("h{i}"), vec![])).collect();
 	let out = decide(
 		&spec(hosts, vec![service("p", "api", 1, 256)]),
-		&facts(reported.iter().map(|(h, c)| (h.as_str(), c.clone())).collect()),
+		&facts(
+			reported
+				.iter()
+				.map(|(h, c)| (h.as_str(), c.clone()))
+				.collect(),
+		),
 	);
-	assert!(said(&out, "(8 full: h1 100 of 100 MB free, h2 100 of 100 MB free, h3 100 of 100 MB free, h4 100 of 100 MB free, h5 100 of 100 MB free, 3 more)"), "{:?}", out.notes);
-	assert_eq!(out.shortfalls[0].hosts.len(), 8, "the field keeps every host");
+	assert!(
+		said(
+			&out,
+			"(8 full: h1 100 of 100 MB free, h2 100 of 100 MB free, h3 100 of 100 MB free, h4 100 of 100 MB free, h5 100 of 100 MB free, 3 more)"
+		),
+		"{:?}",
+		out.notes
+	);
+	assert_eq!(
+		out.shortfalls[0].hosts.len(),
+		8,
+		"the field keeps every host"
+	);
 }
 
 #[test]
 fn nothing_short_writes_no_field_and_the_same_input_says_the_same() {
-	let s = spec(vec![host("h1", "a", 4096)], vec![service("p", "api", 1, 256)]);
+	let s = spec(
+		vec![host("h1", "a", 4096)],
+		vec![service("p", "api", 1, 256)],
+	);
 	let f = facts(vec![("h1", vec![])]);
 	let out = decide(&s, &f);
 	assert!(out.shortfalls.is_empty());
 	let json = serde_json::to_value(&out).unwrap();
 	assert!(json.get("shortfalls").is_none(), "{json}");
 
-	let short = spec(vec![host("h1", "a", 100)], vec![service("p", "api", 1, 256)]);
+	let short = spec(
+		vec![host("h1", "a", 100)],
+		vec![service("p", "api", 1, 256)],
+	);
 	let a = decide(&short, &f);
 	let b = decide(&short, &f);
 	assert_eq!(a.shortfalls, b.shortfalls);
 	let json = serde_json::to_value(&a).unwrap();
-	assert_eq!(json["shortfalls"][0]["hosts"][0]["reason"], "full", "{json}");
+	assert_eq!(
+		json["shortfalls"][0]["hosts"][0]["reason"], "full",
+		"{json}"
+	);
 	let back: crate::decide::Outcome = serde_json::from_value(json).unwrap();
 	assert_eq!(back.shortfalls, a.shortfalls);
 	let _ = NOW;
@@ -194,7 +257,14 @@ fn a_pool_server_says_its_size_and_whose_it_is() {
 	let mut shared = service("other", "psyche", 1, 512);
 	shared.placement.hosts = vec!["sd-c".into()];
 	let out = decide(
-		&spec(vec![pool("sd-a", "a"), pool("sd-b", "b"), host("sd-c", "c", 4096)], vec![gw, shared]),
+		&spec(
+			vec![
+				pool("sd-a", "a"),
+				pool("sd-b", "b"),
+				host("sd-c", "c", 4096),
+			],
+			vec![gw, shared],
+		),
 		&facts(vec![("sd-a", vec![]), ("sd-b", vec![]), ("sd-c", vec![])]),
 	);
 	assert_eq!(out.shortfalls.len(), 1, "the shared project is placed");
