@@ -89,9 +89,13 @@ pub struct AgentTls {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpecSource {
-	/// `https://<functions origin>/functions/v1/cloud-metis-fleet-spec`.
+	/// `https://<functions origin>/functions/v1/cloud-metis-fleet-spec`, or `file://<absolute path>`:
+	/// a project's own members, whose agent writes the policy the control plane last gave to this
+	/// member's disk, so they decide and restart with the control plane down.
 	pub url: String,
-	/// This member's own token for it (`cloud_metis_reader_issue`), never a cloud credential.
+	/// This member's own token for it (`cloud_metis_reader_issue`), never a cloud credential. None
+	/// for a file.
+	#[serde(default)]
 	pub token: String,
 	/// How often the leader reads it.
 	#[serde(default = "default_spec_every_secs")]
@@ -101,6 +105,13 @@ pub struct SpecSource {
 	/// given their spec. None: the placement stays with the members.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub placement_url: Option<String>,
+}
+
+impl SpecSource {
+	/// The file the spec is read from, for a `file://` source.
+	pub fn file(&self) -> Option<&std::path::Path> {
+		self.url.strip_prefix("file://").map(std::path::Path::new)
+	}
 }
 
 /// The control plane's routes for the routers, read by every member with its own reader token.
@@ -186,7 +197,22 @@ impl MemberConfig {
 				return Err("routes_from.token is shorter than 32 characters".into());
 			}
 		}
-		if let Some(source) = &self.spec_from {
+		if let Some(source) = &self.spec_from
+			&& let Some(path) = source.file()
+		{
+			if !path.is_absolute() {
+				return Err(format!(
+					"spec_from's {} is not an absolute path",
+					source.url
+				));
+			}
+			if source.placement_url.is_some() {
+				return Err("spec_from.placement_url goes with a spec read over https".into());
+			}
+			if source.every_secs == 0 {
+				return Err("spec_from.every_secs is 0".into());
+			}
+		} else if let Some(source) = &self.spec_from {
 			// Plain HTTP only to this machine (a test's server): the token crosses the internet.
 			for url in std::iter::once(&source.url).chain(source.placement_url.iter()) {
 				let local = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"]

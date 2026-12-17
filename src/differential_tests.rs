@@ -169,6 +169,7 @@ fn spec(rng: &mut Rng) -> Spec {
 		}
 	}
 	Spec {
+		version: None,
 		host_timeout_secs: 30,
 		hosts,
 		services,

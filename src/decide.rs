@@ -379,6 +379,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		}
 	}
@@ -924,6 +925,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let facts = Facts {
@@ -1480,6 +1482,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let running = || copy("auth", "0.1.11", CopyState::Running);
@@ -1562,6 +1565,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let since = |state: CopyState, ms: Option<u64>| CopyFacts {
@@ -1637,6 +1641,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let since = |state: CopyState, ms: Option<u64>| CopyFacts {
@@ -1743,6 +1748,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let facts = Facts {
@@ -1782,6 +1788,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let mut facts = Facts {
@@ -1942,6 +1949,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		}
 	}
@@ -2150,6 +2158,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		let both = vec![running_of("proja", "auth"), running_of("projb", "auth")];
@@ -2221,6 +2230,7 @@ mod tests {
 			database_cluster: None,
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		};
 		spec.check().expect("the fleet spec is one");

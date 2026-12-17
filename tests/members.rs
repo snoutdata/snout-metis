@@ -75,6 +75,7 @@ fn spec() -> Spec {
 		database_cluster: None,
 		agents: Vec::new(),
 		pressure_percent: None,
+		version: None,
 		rebalance: None,
 	}
 }

@@ -67,6 +67,7 @@ pub(crate) fn spec(hosts: Vec<HostSpec>, services: Vec<ServiceSpec>) -> Spec {
 		database_cluster: None,
 		agents: Vec::new(),
 		pressure_percent: None,
+		version: None,
 		rebalance: None,
 	}
 }

@@ -10,6 +10,11 @@ pub struct Spec {
 	/// Seconds without a heartbeat after which a host is taken as gone, and its copies placed
 	/// elsewhere. Long enough that a restarting agent is not a lost host.
 	pub host_timeout_secs: u64,
+	/// Which of its versions this is, for a spec its author numbers (a project's own members, whose
+	/// agents each write the control plane's policy to their own disk). A leader whose file is older
+	/// than the spec agreed on keeps the agreed one. None: not numbered, every change is taken.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub version: Option<u64>,
 	pub hosts: Vec<HostSpec>,
 	pub services: Vec<ServiceSpec>,
 	/// The database cluster whose primary the table prefers copies near (MT4), by its guard's

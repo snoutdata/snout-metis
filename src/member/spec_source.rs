@@ -77,7 +77,11 @@ pub async fn run(member: Member) {
 		if member.raft.metrics().borrow().state != ServerState::Leader {
 			continue;
 		}
-		let outcome = match read(&client, &source.url, &source.token).await {
+		let found = match source.file() {
+			Some(path) => read_file(path).await,
+			None => read(&client, &source.url, &source.token).await,
+		};
+		let outcome = match found {
 			Ok(spec) => take(&member, spec).await,
 			Err(e) => Err(e),
 		};
@@ -116,19 +120,40 @@ async fn read(client: &reqwest::Client, url: &str, token: &str) -> Result<Spec, 
 			status.as_u16()
 		));
 	}
-	let spec: Spec = response
-		.json()
+	let body = response
+		.bytes()
 		.await
-		.map_err(|e| format!("the spec read is not one: {e}"))?;
+		.map_err(|e| format!("the spec could not be read: {e}"))?;
+	parsed(&body)
+}
+
+/// The policy this member's agent keeps on its disk (written in one step, so never half of one).
+async fn read_file(path: &std::path::Path) -> Result<Spec, String> {
+	let body = tokio::fs::read(path)
+		.await
+		.map_err(|e| format!("the spec could not be read: {}: {e}", path.display()))?;
+	parsed(&body)
+}
+
+fn parsed(body: &[u8]) -> Result<Spec, String> {
+	let spec: Spec =
+		serde_json::from_slice(body).map_err(|e| format!("the spec read is not one: {e}"))?;
 	spec.check_read()
 		.map_err(|e| format!("the spec read is refused: {e}"))?;
 	Ok(spec)
 }
 
+/// Whether `spec` is an older version than the one agreed on: a new leader's own file, which its
+/// agent could not refresh. Not numbered while the agreed one is, is older too.
+fn older(last: Option<&Spec>, spec: &Spec) -> bool {
+	last.and_then(|l| l.version)
+		.is_some_and(|agreed| spec.version.is_none_or(|v| v < agreed))
+}
+
 /// Replicates `spec` when it differs from the one agreed on; what changed, for the events.
 async fn take(member: &Member, spec: Spec) -> Result<Option<String>, String> {
 	let last = member.state.state().await.spec;
-	if last.as_ref() == Some(&spec) {
+	if last.as_ref() == Some(&spec) || older(last.as_ref(), &spec) {
 		return Ok(None);
 	}
 	let serving = |s: &Spec| s.hosts.iter().filter(|h| h.serves).count();
@@ -261,6 +286,29 @@ mod tests {
 			version: "1".into(),
 			count: 1,
 		}]
+	}
+
+	#[test]
+	fn an_older_policy_is_never_taken_over_the_one_agreed_on() {
+		let spec = |version: Option<u64>| Spec {
+			host_timeout_secs: 30,
+			version,
+			hosts: vec![],
+			services: vec![],
+			database_cluster: None,
+			agents: vec![],
+			pressure_percent: None,
+			rebalance: None,
+		};
+		assert!(!older(None, &spec(Some(1))), "the first");
+		assert!(older(Some(&spec(Some(5))), &spec(Some(4))));
+		assert!(older(Some(&spec(Some(5))), &spec(None)));
+		assert!(!older(Some(&spec(Some(5))), &spec(Some(5))));
+		assert!(!older(Some(&spec(Some(5))), &spec(Some(6))));
+		assert!(
+			!older(Some(&spec(None)), &spec(None)),
+			"not numbered: as before"
+		);
 	}
 
 	#[test]

@@ -319,6 +319,7 @@ mod tests {
 			database_cluster: cluster.map(Into::into),
 			agents: Vec::new(),
 			pressure_percent: None,
+			version: None,
 			rebalance: None,
 		}
 	}
